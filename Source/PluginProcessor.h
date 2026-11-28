@@ -3,29 +3,25 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Params.h"
 #include "Presets.h"
-#include "dsp/SoloEngine.h"
+#include "dsp/Chain.h"
 #if SOLO_LICENCE
  #include "License/LicenseGuard.h"
 #endif
 
-#if SOLO_LA2A
- #define SOLO_NAME "ONIRIQUE L2A"
- #define SOLO_SLUG "onirique-l2a"
-#else
- #define SOLO_NAME "ONIRIQUE F76"
- #define SOLO_SLUG "onirique-f76"
-#endif
+#define SOLO_NAME "ONIRIQUE ONECOMP"
+#define SOLO_SLUG "onirique-onecomp"
 
 //==============================================================================
-//  ONIRIQUE 1176 / ONIRIQUE LA-2A : le processeur. Mono ou stéréo. La latence déclarée est celle du suréchantillonnage en
-//  service ; quand OVERSAMPLING change, le moteur est refait sur le fil des messages (audio suspendu le temps du changement)
-//  et la nouvelle latence est déclarée au DAW.
+//  ONECOMP : le processeur. Entrée principale mono ou stéréo, entrée SIDECHAIN stéréo (facultative), MIDI en entrée
+//  (déclenchement des modules en source MIDI). La latence déclarée : suréchantillonnage + LOOKAHEAD MAX x étages en
+//  série ; quand elle change (OVERSAMPLING, LOOKAHEAD MAX, nombre de modules), elle est annoncée au DAW depuis le fil des
+//  messages ; OVERSAMPLING et LOOKAHEAD MAX refont la chaîne (audio suspendu le temps du changement).
 //==============================================================================
-class SoloProcessor : public juce::AudioProcessor, private juce::Timer
+class OneCompProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    SoloProcessor();
-    ~SoloProcessor() override;
+    OneCompProcessor();
+    ~OneCompProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -38,7 +34,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return SOLO_NAME; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
@@ -51,33 +47,54 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // pour l'interface
-    float getReductionDb() const noexcept { return engine.getReductionDb(); }
-    float consumeOutputPeak() noexcept { return engine.consumeOutputPeak(); }
+    // ---- pour l'interface
+    juce::RangedAudioParameter& param (const juce::String& id) const { return *apvts.getParameter (id); }
+    float value (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
+    void setValue (const juce::String& id, float plain);
+    /** choisir un style depuis l'interface : le module prend les réglages d'origine du style */
+    void applyStyle (int slot, int style);
+    /** la chaîne : ajouter, retirer, dupliquer, déplacer (les réglages changent d'emplacement), copier / coller */
+    int moduleCount() const { return juce::jlimit (1, params::kSlots, (int) value (params::count)); }
+    void addModule (int style);
+    void removeModule (int slot);
+    void duplicateModule (int slot);
+    void moveModule (int from, int to);
+    void copyModule (int slot);
+    void pasteModule (int slot);
+    bool canPasteModule() const { return clipboard.isValid(); }
+    juce::String moduleName (int slot) const;
+    void setModuleName (int slot, const juce::String& name);
+    onecomp::Module& module (int slot) { return chain.module (slot); }
+    double getSampleRateNow() const { return rate; }
+    int oversamplingFactor() const { return chain.getFactor(); }
 
     juce::UndoManager undo { 30000, 60 };
     juce::AudioProcessorValueTreeState apvts;
-    onirique::PresetBank presets { apvts, SOLO_LA2A ? "L2A" : "F76", solopresets::stockPresets(), solopresets::tagNames(), params::notStored() };
+    onirique::PresetBank presets { apvts, "OneComp", onecomppresets::stockPresets(), onecomppresets::tagNames(), params::notStored() };
 #if SOLO_LICENCE
     onirique::license::Guard license { SOLO_SLUG };
 #endif
 
+    // mètres globaux (dBFS crête) : entrée, sortie
+    std::atomic<float> meterIn { -120.0f }, meterOut { -120.0f };
+
 private:
-    void process (juce::AudioBuffer<float>&, bool bypassed);
+    void process (juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
     void timerCallback() override;
-    solo::Params read() const;
     void configure();
+    onecomp::ModuleSettings readModule (int slot) const;
+    juce::ValueTree slotValues (int slot) const;
+    void writeSlot (int slot, const juce::ValueTree& values);
+    static juce::StringArray slotKeys();
 
-    solo::Engine engine;
+    onecomp::Chain chain;
     double rate = 0.0;
-    int osOrder = -1;
+    int osOrder = -1, laIdx = -1, latencyNow = -1;
     std::atomic<bool> ready { false };
-    std::atomic<float> *pMix = nullptr, *pBypass = nullptr, *pOs = nullptr;
-#if SOLO_LA2A
-    std::atomic<float> *pGain = nullptr, *pPeak = nullptr, *pLimit = nullptr, *pModel = nullptr;
-#else
-    std::atomic<float> *pIn = nullptr, *pOut = nullptr, *pAtk = nullptr, *pRel = nullptr, *pRatio = nullptr, *pRev = nullptr;
-#endif
+    std::vector<float> midiGate;
+    int heldNotes = 0;
+    juce::ValueTree clipboard;
+    std::atomic<int> wantedLatency { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoloProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OneCompProcessor)
 };

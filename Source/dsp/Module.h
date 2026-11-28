@@ -192,11 +192,35 @@ public:
                 peakOut = std::max (peakOut, std::abs (y));
             }
         }
-        meterGr.store (grMax, std::memory_order_relaxed);
-        meterIn.store (peakIn > 0 ? onirique::gainToDb (peakIn) : -120.0f, std::memory_order_relaxed);
-        meterOut.store (peakOut > 0 ? onirique::gainToDb (peakOut) : -120.0f, std::memory_order_relaxed);
-        meterKey.store (peakKey > 0 ? onirique::gainToDb (peakKey) : -120.0f, std::memory_order_relaxed);
+        // mètres : le maximum depuis la dernière lecture de l'interface (rien ne se perd entre deux images)
+        keepMax (meterGr, grMax);
+        keepMax (meterIn, peakIn > 0 ? onirique::gainToDb (peakIn) : -120.0f);
+        keepMax (meterOut, peakOut > 0 ? onirique::gainToDb (peakOut) : -120.0f);
+        keepMax (meterKey, peakKey > 0 ? onirique::gainToDb (peakKey) : -120.0f);
+        // la clé, pour l'analyseur du sidechain (un échantillon sur « tapStep », au rythme de l'hôte)
+        {
+            int w = tapWrite.load (std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i)
+                if (++tapPhase >= tapStep)
+                {
+                    tapPhase = 0;
+                    tap[(size_t) w] = 0.5f * (keyOut.getSample (0, i) + keyOut.getSample (1, i));
+                    w = (w + 1) & (kTap - 1);
+                }
+            tapWrite.store (w, std::memory_order_release);
+        }
     }
+
+    /** l'interface lit et remet à zéro (le maximum depuis la dernière image) */
+    static float take (std::atomic<float>& a, float rest) noexcept { return a.exchange (rest, std::memory_order_relaxed); }
+    static constexpr int kTap = 8192;
+    /** copie les `count` derniers échantillons de la clé (au rythme de l'hôte), du plus ancien au plus récent */
+    void readTap (float* dest, int count) const noexcept
+    {
+        const int w = tapWrite.load (std::memory_order_acquire);
+        for (int i = 0; i < count; ++i) dest[i] = tap[(size_t) ((w - count + i + kTap * 2) & (kTap - 1))];
+    }
+    void setTapStep (int step) noexcept { tapStep = std::max (1, step); }
 
     void reset() noexcept
     {
@@ -205,7 +229,7 @@ public:
         for (int c = 0; c < 2; ++c) { std::fill (audioLine[c].begin(), audioLine[c].end(), 0.0f); std::fill (keyLine[c].begin(), keyLine[c].end(), 0.0f); std::fill (dryLine[c].begin(), dryLine[c].end(), 0.0f); }
     }
 
-    // mètres (lus par l'interface)
+    // mètres (lus par l'interface : take ())
     std::atomic<float> meterGr { 0.0f }, meterIn { -120.0f }, meterOut { -120.0f }, meterKey { -120.0f };
     float saturationDb() const noexcept { return character.getSaturationDb(); }
     const DetectorEq& detectorEq() const noexcept { return eq; }
@@ -222,6 +246,15 @@ public:
     }
 
 private:
+    static void keepMax (std::atomic<float>& a, float v) noexcept
+    {
+        float cur = a.load (std::memory_order_relaxed);
+        while (v > cur && ! a.compare_exchange_weak (cur, v, std::memory_order_relaxed)) {}
+    }
+    std::array<float, kTap> tap {};
+    std::atomic<int> tapWrite { 0 };
+    int tapStep = 1, tapPhase = 0;
+
     float autoGainDb (const ModuleSettings& s) const noexcept
     {
         const auto& st = styles()[(size_t) s.style];

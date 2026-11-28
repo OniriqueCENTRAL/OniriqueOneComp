@@ -52,7 +52,7 @@ public:
         for (auto& d : padLine) d.assign ((size_t) std::max (1, pad), 0.0f);
         padPos = 0;
         const int nOs = kChunk * factor;
-        for (auto& m : modules) m.prepare (fs * factor, nOs, laHost * factor);
+        for (auto& m : modules) { m.prepare (fs * factor, nOs, laHost * factor); m.setTapStep (factor); }
         for (int sl = 0; sl < kSlots; ++sl) { for (auto& l : bypassLine[(size_t) sl]) l.assign ((size_t) (laHost * factor + 1), 0.0f); bypassPos[(size_t) sl] = 0; }
         branchIn.setSize (2, nOs); branchSum.setSize (2, nOs); work.setSize (2, nOs);
         midiOs.assign ((size_t) nOs, 0.0f);
@@ -115,8 +115,10 @@ public:
                 keyUp[0] = kup.getChannelPointer (0); keyUp[1] = kup.getChannelPointer (1);
             }
             for (int i = 0; i < nUp; ++i) midiOs[(size_t) i] = midiGate != nullptr ? midiGate[start + i / factor] : 0.0f;
+            // le tempo : ppqPerSample est donné au rythme de l'hôte ; les modules avancent au rythme suréchantillonné
             TempoInfo t = tempo;
-            t.ppq = tempo.ppq + tempo.ppqPerSample * factor * start;
+            t.ppq = tempo.ppq + tempo.ppqPerSample * start;
+            t.ppqPerSample = tempo.ppqPerSample / factor;
 
             runChain (upData, keyUp, ch, nUp, t, r);
 

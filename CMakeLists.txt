@@ -22,6 +22,79 @@ FetchContent_Declare(
     GIT_SHALLOW    ON)
 FetchContent_MakeAvailable(JUCE)
 
+
+option(SOLO_LICENCE "Brancher la licence ONIRIQUE" ON)
+option(ONIRIQUE_UI_TEST "Build de captures et de démo" OFF)
+
+set(SOLO_FONTS License/Fonts/Unbounded800.ttf License/Fonts/HankenGrotesk600.ttf
+               License/Fonts/JetBrainsMono500.ttf License/Fonts/JetBrainsMono600.ttf)
+
+set(SOLO_FORMATS VST3)
+if(APPLE)
+    list(APPEND SOLO_FORMATS AU)
+endif()
+
+juce_add_plugin(${SOLO_TARGET}
+    COMPANY_NAME                Onirique
+    PLUGIN_MANUFACTURER_CODE    Onir
+    PLUGIN_CODE                 ${SOLO_CODE}
+    FORMATS                     ${SOLO_FORMATS}
+    AU_MAIN_TYPE                kAudioUnitType_Effect
+    PRODUCT_NAME                "${SOLO_PRODUCT}"
+    IS_SYNTH                    FALSE
+    NEEDS_MIDI_INPUT            TRUE
+    NEEDS_MIDI_OUTPUT           FALSE
+    IS_MIDI_EFFECT              FALSE
+    VST3_CATEGORIES             Fx Dynamics
+    COPY_PLUGIN_AFTER_BUILD     FALSE)
+
+target_sources(${SOLO_TARGET} PRIVATE
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp)
+
+juce_add_binary_data(SoloAssets SOURCES Resources/logo.png)
+set_target_properties(SoloAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
+target_include_directories(${SOLO_TARGET} PRIVATE Source Source/dsp ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(SOLO_LICENCE)
+    include(License/OniriqueLicense.cmake)
+    onirique_add_license(${SOLO_TARGET})
+    target_compile_definitions(${SOLO_TARGET} PRIVATE SOLO_LICENCE=1)
+else()
+    juce_add_binary_data(SoloLicenseData HEADER_NAME OniriqueLicenseData.h NAMESPACE OniriqueLicenseData SOURCES ${SOLO_FONTS})
+    set_target_properties(SoloLicenseData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+    target_link_libraries(${SOLO_TARGET} PRIVATE SoloLicenseData)
+    target_compile_definitions(${SOLO_TARGET} PRIVATE SOLO_LICENCE=0)
+endif()
+
+if(ONIRIQUE_UI_TEST)
+    target_compile_definitions(${SOLO_TARGET} PRIVATE ONIRIQUE_UI_TEST=1)
+endif()
+
+target_compile_definitions(${SOLO_TARGET} PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+if(MSVC)
+    target_compile_options(${SOLO_TARGET} PRIVATE /utf-8)
+endif()
+if(APPLE)
+    target_compile_definitions(${SOLO_TARGET} PUBLIC JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)
+endif()
+
+target_link_libraries(${SOLO_TARGET}
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        SoloAssets
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
+
 option(ONECOMP_TESTS "Compiler les bancs" ON)
 
 # Bancs : NUL contre F76 et L2A d'origine (Source/dsp/legacy, figés), ajouts de ONECOMP

@@ -38,6 +38,9 @@ public:
     }
     const Band& band (int i) const noexcept { return st[(size_t) i].cfg; }
 
+    /** calcule les filtres des bandes modifiées (l'interface l'appelle avant responseDb) */
+    void updateDesign() noexcept { for (int i = 0; i < kBands; ++i) if (st[(size_t) i].dirty) design (i); }
+
     bool anyActive() const noexcept { for (auto& b : st) if (b.cfg.on) return true; return false; }
 
     /** filtre la clé (2 canaux, sur place) */

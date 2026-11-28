@@ -1,0 +1,28 @@
+1. NUL au niveau du plugin (module seul, réglages d'usine)
+  ok    F76 x1 : écart -117.7 dB sous la crête (latence 0 = 0)
+  ok    L2A x1 : écart -600.0 dB sous la crête
+  ok    F76 x2 : écart -111.7 dB sous la crête (latence 71 = 71)
+  ok    L2A x2 : écart -600.0 dB sous la crête
+  ok    F76 x4 : écart -122.3 dB sous la crête (latence 81 = 81)
+  ok    L2A x4 : écart -600.0 dB sous la crête
+  ok    F76 x8 : écart -117.7 dB sous la crête (latence 86 = 86)
+  ok    L2A x8 : écart -600.0 dB sous la crête
+2. Le module et la chaîne
+  ok    MIX 0 (avec INPUT +6 et CHARACTER) : le son d'entrée, en phase (écart -600.0 dB)
+  ok    LOOKAHEAD d'un module : la latence ne bouge pas
+  ok    latence : 1 module 551, 3 en parallèle 551, 8 en série 3911 échantillons (LOOKAHEAD MAX 10 ms)
+  ok    LOOKAHEAD : les crêtes sont mieux tenues (la clé arrive avant le son)
+  ok    PARALLÈLE : deux branches (dont une avec lookahead) + un module éteint restent en phase (écart -600.0 dB)
+  ok    MID : les côtés passent intacts, le milieu est compressé
+  ok    SIDE : le milieu passe intact, les côtés sont compressés
+  ok    LIEN 100 % : le canal faible change de -18.4 dB
+  ok    LIEN   0 % : le canal faible change de +0.0 dB
+  ok    CLÉ EXTERNE : le son doux baisse de -16.0 dB sous la clé forte
+  ok    AUDITION : on entend la clé filtrée (80 Hz sous un LOW CUT 500 Hz : -63.7 dB)
+  ok    changements de style en lecture : saut max 0.107 (le signal lui-même : 0.078 x gain)
+  ok    BYPASS : l'entrée exacte, retardée de la latence
+  ok    16x / 32x, 8 modules poussés à fond, 44,1 à 96 kHz : aucune valeur invalide (crête 0.1)
+  charge : 8 modules, 2x, stéréo 48 kHz : 10.1 % d'un cœur (un module : ~1.3 %)
+  ok    la chaîne complète tient en temps réel avec une large marge
+
+TOUT EST BON

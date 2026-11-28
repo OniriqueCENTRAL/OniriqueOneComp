@@ -102,7 +102,7 @@ public:
         if (slider.isMouseOverOrDragging())
         {
             const auto k = slider.getBounds().toFloat();
-            bubble (g, { k.getCentreX(), std::min (k.getBottom() + 2 * u, (float) getHeight() - 18 * u) }, label, param.getCurrentValueAsText(), u);
+            bubble (g, { k.getCentreX(), std::min (k.getBottom() + 2 * u, (float) getHeight() - 19 * u) }, label, param.getCurrentValueAsText(), u);
         }
     }
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
@@ -169,7 +169,7 @@ public:
         text (g, label, R (0, arc.getBottom() + 4 * u, (float) getWidth(), 16 * u), font (Face::body, 10.0f * u, 0.14f),
               isEnabled() ? bone.withAlpha (0.85f) : dim);
         if (isMouseOverOrDragging() && isEnabled())
-            bubble (g, { (float) getWidth() * 0.5f, arc.getBottom() + 12 * u }, label, param.getCurrentValueAsText(), u);
+            bubble (g, { (float) getWidth() * 0.5f, (float) getHeight() - 19 * u }, label, param.getCurrentValueAsText(), u);
     }
 
     void mouseDown (const juce::MouseEvent& e) override { start = param.getValue(); last = e.position; acc = start; attachment.beginGesture(); }

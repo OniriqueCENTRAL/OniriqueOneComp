@@ -298,8 +298,8 @@ public:
     ~Display() override { stopTimer(); }
     void setScale (float s) { u = s; repaint(); }
     void setSlot (int s) { slot = s; std::fill (hin.begin(), hin.end(), -120.0f); std::fill (hout.begin(), hout.end(), -120.0f); std::fill (hgr.begin(), hgr.end(), 0.0f); repaint(); }
-    /** la hauteur (points) des commandes posées en bas de l'écran : on y assombrit le fond pour les lire */
-    float controlsH = 262.0f;
+    /** la hauteur (points) de la bande des commandes, sous le graphe */
+    float controlsH = 270.0f;
 
     void paint (juce::Graphics& g) override
     {
@@ -311,6 +311,7 @@ public:
             juce::Graphics::ScopedSaveState save (g);
             juce::Path clip; clip.addRoundedRectangle (all.reduced (1.0f), 12 * u);
             g.reduceClipRegion (clip);
+            g.reduceClipRegion (pl.toNearestInt());
             // la grille et l'échelle (à droite du tracé)
             const float step = rangeDb <= 12 ? 1.0f : rangeDb <= 24 ? 2.0f : rangeDb <= 36 ? 3.0f : rangeDb <= 48 ? 4.0f : 6.0f;
             for (float d = 0.0f; d >= -(float) rangeDb + 0.01f; d -= step)
@@ -403,10 +404,16 @@ public:
                     g.fillEllipse (R (7 * u, 7 * u).withCentre ({ px (lv), yOf (curveOut (st, thr, ratio, knee, range, lv)) }));
                 }
             }
-            // le bas assombri, sous les commandes
-            const float fy = all.getBottom() - (controlsH + 40.0f) * u;
-            g.setGradientFill (juce::ColourGradient (onirique::da::night.withAlpha (0.0f), 0, fy, onirique::da::night.withAlpha (0.72f), 0, all.getBottom() - 20 * u, false));
-            g.fillRect (R (all.getX(), fy, pl.getRight() - all.getX(), all.getBottom() - fy));
+        }
+        // la bande des commandes, sous le graphe : un fond calme, séparé par un filet (rien ne passe derrière les potards)
+        {
+            const auto strip = R (all.getX(), pl.getBottom(), pl.getRight() - all.getX(), all.getBottom() - pl.getBottom());
+            juce::Graphics::ScopedSaveState save (g);
+            juce::Path clip; clip.addRoundedRectangle (all.reduced (1.0f), 12 * u);
+            g.reduceClipRegion (clip);
+            g.setGradientFill (juce::ColourGradient (onirique::da::night.withAlpha (0.55f), 0, strip.getY(), onirique::da::night.withAlpha (0.30f), 0, strip.getBottom(), false));
+            g.fillRect (strip);
+            g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillRect (R (strip.getX(), strip.getY(), strip.getWidth(), 1.0f));
         }
         // l'onglet KNEE (replier / déplier la courbe)
         {
@@ -455,20 +462,22 @@ public:
     void mouseUp (const juce::MouseEvent&) override { if (thrDrag) { thrDrag = false; p.param (params::id (slot, "thr")).endChangeGesture(); } }
 
 private:
-    R plot() const { return getLocalBounds().toFloat().withTrimmedRight (meterW * u); }
-    R kneeArea() const { const auto pl = plot(); return pl.withWidth (std::min (400.0f * u, pl.getWidth() * 0.36f)); }
+    /** le graphe : tout l'écran sauf les vu-mètres à droite et la bande des commandes en bas */
+    R plot() const { return getLocalBounds().toFloat().withTrimmedRight (meterW * u).withTrimmedBottom (controlsH * u); }
+    /** la courbe : un carré à gauche du graphe (entrée et sortie sur la même échelle) */
+    R kneeArea() const { const auto pl = plot(); return pl.withWidth (std::min (pl.getBottom() - top(), pl.getWidth() * 0.4f)); }
     R kneeTab() const
     {
         const float x = kneeOpen ? kneeArea().getRight() : plot().getX();
-        return R (x - 1 * u, plot().getY() + 70 * u, 20 * u, 76 * u);
+        return R (x - 1 * u, plot().getCentreY() - 38 * u, 20 * u, 76 * u);
     }
-    R rangeButton() const { const auto pl = plot(); return R (pl.getRight() - 60 * u, pl.getBottom() - 34 * u, 52 * u, 24 * u); }
-    float top() const { return plot().getY() + 18 * u; }
+    R rangeButton() const { const auto pl = plot(); return R (pl.getRight() - 60 * u, pl.getBottom() - 32 * u, 52 * u, 24 * u); }
+    float top() const { return 18 * u; }
     float yOf (float db) const { const auto pl = plot(); return top() + (pl.getBottom() - top()) * juce::jlimit (0.0f, 1.02f, -db / (float) rangeDb); }
     float dbOf (float y) const { const auto pl = plot(); return -(float) rangeDb * (y - top()) / (pl.getBottom() - top()); }
     bool nearThreshold (juce::Point<float> pt) const
     {
-        return plot().contains (pt) && pt.y < getHeight() - controlsH * u && std::abs (pt.y - yOf (p.value (params::id (slot, "thr")))) < 6 * u;
+        return plot().contains (pt) && std::abs (pt.y - yOf (p.value (params::id (slot, "thr")))) < 6 * u;
     }
 
     void rangeMenu()

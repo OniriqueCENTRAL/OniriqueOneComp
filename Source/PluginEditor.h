@@ -47,6 +47,8 @@ private:
     void paintTitle (juce::Graphics&, juce::Rectangle<float>);
     void renderBackground();
     float scale() const { return (float) getWidth() / (float) baseWidth; }
+    int heightFor (int width) const;
+    void applySizeLimits();
     juce::Rectangle<float> displayArea() const;
     juce::Rectangle<float> controlsArea() const;
 

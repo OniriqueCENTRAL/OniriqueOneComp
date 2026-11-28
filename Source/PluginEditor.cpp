@@ -15,10 +15,12 @@ namespace layout
 {
 const R undo { 16, 60, 34, 34 }, redo { 52, 60, 34, 34 };
 const R chain { 100, 56, 1164, 42 };
-constexpr float displayX = 16, displayY = 106, displayW = 1248, displayBottomClosed = 814, displayBottomOpen = 556;
+constexpr float displayX = 16, displayY = 106, displayW = 1248, displayBottom = 814;
 constexpr float controlsH = 262;
-const R sidechain { 16, 566, 1248, 248 };
-const R footer { 16, 824, 1248, 44 };
+/** SIDE CHAIN ouvert : la fenêtre grandit vers le bas (comme un Pro-C), l'écran garde sa taille */
+constexpr float scExtra = 258;
+const R sidechain { 16, 822, 1248, 248 };
+inline R footer (bool open) { return { 16, 824 + (open ? scExtra : 0.0f), 1248, 44 }; }
 }
 
 /** le STYLE, au centre comme sur un Pro-C : la famille en petit, le nom en grand ; un clic ouvre le sélecteur */
@@ -405,13 +407,11 @@ OneCompEditor::OneCompEditor (OneCompProcessor& proc)
    #endif
 #endif
 
-    auto heightFor = [] (int w) { return juce::roundToInt ((float) w * (float) baseHeight / (float) baseWidth); };
     const int minW = juce::roundToInt (baseWidth * 0.6f), maxW = baseWidth * 2;
     const auto size = onirique::window::openingSize (processor.apvts.state, pluginName, { 1100, heightFor (1100) },
                                                      { minW, heightFor (minW) }, { maxW, heightFor (maxW) });
     setResizable (true, true);
-    setResizeLimits (minW, heightFor (minW), maxW, heightFor (maxW));
-    getConstrainer()->setFixedAspectRatio ((double) baseWidth / (double) baseHeight);
+    applySizeLimits();
     setSize (size.x, heightFor (size.x));
     sizeReady = true;
     onirique::window::remember (processor.apvts.state, getWidth(), getHeight());
@@ -459,7 +459,7 @@ void OneCompEditor::mouseDown (const juce::MouseEvent&) { processor.undo.beginNe
 
 juce::Rectangle<float> OneCompEditor::displayArea() const
 {
-    return { layout::displayX, layout::displayY, layout::displayW, (sidechain ? layout::displayBottomOpen : layout::displayBottomClosed) - layout::displayY };
+    return { layout::displayX, layout::displayY, layout::displayW, layout::displayBottom - layout::displayY };
 }
 
 juce::Rectangle<float> OneCompEditor::controlsArea() const
@@ -510,8 +510,26 @@ void OneCompEditor::raiseOverlays()
 #endif
 }
 
+int OneCompEditor::heightFor (int w) const
+{
+    return juce::roundToInt ((float) w * ((float) baseHeight + (sidechain ? layout::scExtra : 0.0f)) / (float) baseWidth);
+}
+
+void OneCompEditor::applySizeLimits()
+{
+    const int minW = juce::roundToInt (baseWidth * 0.6f), maxW = baseWidth * 2;
+    setResizeLimits (minW, heightFor (minW), maxW, heightFor (maxW));
+    getConstrainer()->setFixedAspectRatio ((double) baseWidth / ((double) baseHeight + (sidechain ? layout::scExtra : 0.0)));
+}
+
 void OneCompEditor::setSidechain (bool on)
 {
+    if (sidechain != on && sizeReady)
+    {
+        sidechain = on;
+        applySizeLimits();
+        setSize (getWidth(), heightFor (getWidth()));   // la fenêtre grandit (ou rapetisse) vers le bas
+    }
     sidechain = on;
     scView.setVisible (on);
     if (scPanel != nullptr) scPanel->setVisible (on);
@@ -556,7 +574,7 @@ void OneCompEditor::paint (juce::Graphics& g)
     else g.fillAll (ui::ink);
     const float s = scale();
     g.addTransform (juce::AffineTransform::scale (s));
-    const auto f = layout::footer;
+    const auto f = layout::footer (sidechain);
     const int solo = juce::roundToInt (processor.value (params::solo)) - 1;
     if (solo >= 0)
         ui::text (g, "SOLO  ·  " + juce::String (solo + 1), R (f.getCentreX() - 100, f.getY(), 200, f.getHeight()), ui::font (ui::Face::body, 10, 0.18f),
@@ -578,7 +596,7 @@ void OneCompEditor::renderBackground()
     juce::Graphics g (background);
     g.drawImageAt (onirique::da::backdrop (background.getWidth(), background.getHeight(), scale() * k), 0, 0);
     g.addTransform (juce::AffineTransform::scale (scale() * k));
-    onirique::da::glass (g, layout::footer, 10.0f, 1.0f);
+    onirique::da::glass (g, layout::footer (sidechain), 10.0f, 1.0f);
 }
 
 void OneCompEditor::layoutAll()
@@ -603,7 +621,7 @@ void OneCompEditor::layoutAll()
     }
     place (picker, R (d.getX() + 10, d.getY() + 10, d.getWidth() - ui::Display::meterW - 20, std::min (d.getHeight() - 20, 400.0f))); picker.setScale (s);
     scrim.setBounds (getLocalBounds());
-    const auto f = layout::footer;
+    const auto f = layout::footer (sidechain);
     place (oversampling, R (f.getX() + 10, f.getY() + 8, 220, 28)); oversampling.u = s;
     place (lookaheadMax, R (f.getX() + 240, f.getY() + 8, 240, 28)); lookaheadMax.u = s;
     place (gIn, R (f.getRight() - 236, f.getY() + 8, 110, 28)); gIn.u = s;

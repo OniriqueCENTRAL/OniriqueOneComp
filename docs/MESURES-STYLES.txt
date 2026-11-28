@@ -1,0 +1,91 @@
+ONECOMP : caractérisation des styles à 96 kHz (48 kHz en 2x). Réglage commun : seuil -20 dBFS, ratio 4, attaque 10 ms, relâchement 150 ms.
+  ratio = pente mesurée entre +6 et +18 dB / +18 et +30 dB au-dessus du seuil ; attaque et relâchement : 63 % de la réduction (saut de 20 dB)
+
+VCA
+  VCA CLEAN        ratio  4.00 /  4.00   attaque  17.86 ms   relâch.    39.7 ms   THD  0.021 % (H2  -85.9  H3  -74.0 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -6.7 dB
+    ok    ratio réel = ratio réglé (4:1, genou dur)
+    attaque selon le dépassement (63 %) : +10 dB 14.9 ms, +20 dB 6.6 ms, +30 dB 3.1 ms
+    ok    plus le dépassement est grand, plus l'attaque est rapide (RMS vrai)
+    relâchement : 9.8 dB de réduction relâchés à 63 % en 51.7 ms (vitesse réglée : 120 dB/s)
+    ok    relâchement à vitesse constante (dB/s) conforme
+    ok    VCA quasi transparent (THD < 0,1 %)
+  VCA PUNCH        ratio  4.00 /  4.00   attaque  25.29 ms   relâch.    15.5 ms   THD  0.026 % (H2  -73.9  H3  -75.4 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -4.5 dB
+    ok    PUNCH laisse passer davantage la 1re crête que CLEAN
+  VCA BUS          ratio  3.99 /  4.00   attaque  10.60 ms   relâch.   150.6 ms   THD  0.000 % (H2 -220.7  H3 -106.7 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -5.0 dB
+    ok    BUS : l'attaque mesurée suit l'ATTACK réglée (10 ms)
+    ok    BUS : le relâchement mesuré suit la RELEASE réglée (150 ms)
+    ok    BUS : ratio 4:1 tenu loin du seuil
+    AUTO RELEASE : après 50 ms de compression 101 ms, après 2,5 s 869 ms
+    ok    AUTO RELEASE : plus lent quand la compression a duré (deux constantes)
+  VCA GLUE         ratio  2.00 /  2.00   attaque  41.77 ms   relâch.   869.4 ms   THD  0.001 % (H2 -220.7  H3 -102.0 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -0.8 dB
+
+TUBE / VARI-MU
+  TUBE WARM        ratio  2.95 /  4.57   attaque  23.67 ms   relâch.   373.1 ms   THD  0.204 % (H2  -53.9  H3  -75.8 dB)   30 Hz -0.05  18 kHz -0.35 dB   transitoire 4-8 ms  -3.3 dB
+    ok    le ratio MONTE avec le niveau (lampe à pente variable)
+    THD : légère compression 0.070 %, forte 0.460 %  (H2 -46.8 / H3 -69.4 dB)
+    ok    la distorsion croît avec la compression
+    ok    montage simple : l'harmonique 2 domine
+  VARI-MU          ratio  3.64 /  5.31   attaque  23.74 ms   relâch.   536.6 ms   THD  0.016 % (H2  -86.2  H3  -76.8 dB)   30 Hz -0.05  18 kHz -0.18 dB   transitoire 4-8 ms  -3.4 dB
+    ok    le ratio MONTE avec le niveau (lampe à pente variable)
+    THD : légère compression 0.005 %, forte 0.033 %  (H2 -79.7 / H3 -70.3 dB)
+    ok    la distorsion croît avec la compression
+    ok    montage symétrique : l'harmonique 3 domine (la 2 s'annule)
+  TUBE VINTAGE     ratio  5.34 /  7.25   attaque   0.98 ms   relâch.   285.6 ms   THD  0.061 % (H2  -66.3  H3  -69.6 dB)   30 Hz -0.05  18 kHz -1.30 dB   transitoire 4-8 ms -13.9 dB
+    ok    le ratio MONTE avec le niveau (lampe à pente variable)
+    THD : légère compression 0.021 %, forte 0.118 %  (H2 -60.4 / H3 -64.0 dB)
+    ok    la distorsion croît avec la compression
+
+MODERN
+  CLEAN            ratio  4.00 /  4.00   attaque  13.04 ms   relâch.   254.5 ms   THD  0.000 % (H2 -207.1  H3 -167.6 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -3.5 dB
+    ok    ratio réel = ratio réglé
+    ok    transparent : THD < 0,05 % à 10 dB au-dessus du seuil
+    ok    réponse en fréquence plate sans compression
+  VERSATILE        ratio  4.00 /  4.00   attaque  13.57 ms   relâch.   203.5 ms   THD  0.000 % (H2 -210.6  H3 -122.9 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -3.7 dB
+  SMOOTH           ratio  4.00 /  4.00   attaque  29.17 ms   relâch.   356.4 ms   THD  0.000 % (H2 -220.7  H3 -193.3 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -1.8 dB
+  MASTERING        ratio  4.00 /  4.00   attaque  12.00 ms   relâch.   227.5 ms   THD  0.000 % (H2 -208.6  H3 -138.5 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -3.8 dB
+    ok    ratio réel = ratio réglé
+    ok    transparent : THD < 0,05 % à 10 dB au-dessus du seuil
+    ok    réponse en fréquence plate sans compression
+  VOCAL            ratio  4.81 /  4.00   attaque  16.09 ms   relâch.   250.5 ms   THD  0.000 % (H2 -202.1  H3 -183.0 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -3.0 dB
+  PUMPING          ratio  4.00 /  4.00   attaque  11.62 ms   relâch.   119.5 ms   THD  0.000 % (H2 -220.7  H3 -171.1 dB)   30 Hz -0.00  18 kHz -0.00 dB   transitoire 4-8 ms  -4.4 dB
+    pompage : réduction 13.5 dB, à mi-relâchement encore 10.1 dB, fin 0.0 dB
+    ok    pompage : la remontée est lente au début, puis se précipite
+    ok    pompage : tout est relâché en RELEASE
+  UPWARD           ratio  1.00 /  1.00   attaque 185.46 ms   relâch.    97.1 ms   THD  0.000 % (H2 -197.9  H3 -169.6 dB)   30 Hz +0.00  18 kHz +0.00 dB   transitoire 4-8 ms  +7.7 dB
+    ascendant : -12 dB sous le seuil -> +6.2 dB ; +10 dB au-dessus -> +0.0 dB ; silence -> -0.0 dB
+    ok    le son faible remonte de (1 - 1/ratio) x l'écart
+    ok    le son fort n'est pas touché
+    ok    le silence ne remonte pas
+  TTM              ratio  3.65 /  2.65   attaque 185.35 ms   relâch.    46.4 ms   THD  0.000 % (H2 -201.3  H3 -153.6 dB)   30 Hz +0.00  18 kHz +0.00 dB   transitoire 4-8 ms  -1.4 dB
+    TTM : -30 dB sous le seuil -> +5.9 dB ; +15 dB au-dessus -> -9.2 dB
+    ok    TTM : le son faible remonte
+    ok    TTM : le son fort descend
+    ok    TTM : les trois bandes se recombinent à plat
+
+FET (F76) et OPTICAL (L2A)
+  F76 4:1          ratio  4.57 /  4.02   attaque   1.08 ms   relâch.   252.3 ms   THD  0.291 % (H2  -50.8  H3  -68.7 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -12.7 dB
+  F76 8:1          ratio  8.59 /  9.18   attaque   1.03 ms   relâch.   273.4 ms   THD  0.296 % (H2  -50.6  H3  -69.4 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -14.6 dB
+  F76 12:1         ratio 11.95 / 15.67   attaque   1.01 ms   relâch.   280.4 ms   THD  0.296 % (H2  -50.6  H3  -69.5 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -15.2 dB
+  F76 20:1         ratio 18.09 / 23.60   attaque   1.00 ms   relâch.   282.0 ms   THD  0.296 % (H2  -50.6  H3  -69.5 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -15.8 dB
+  F76 ALL          ratio 1200.00 / 1200.00   attaque   0.84 ms   relâch.   199.3 ms   THD  0.667 % (H2  -43.5  H3  -71.2 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -17.5 dB
+  FET FAST         ratio  4.53 /  4.00   attaque   0.90 ms   relâch.   140.6 ms   THD  0.292 % (H2  -50.8  H3  -66.1 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms -13.3 dB
+    ok    FAST attrape le transitoire plus fort que F76
+    ok    FAST relâche au temps réglé (sans relâchement de programme)
+  FET PUNCH        ratio  4.58 /  4.01   attaque   7.38 ms   relâch.   254.0 ms   THD  0.290 % (H2  -50.8  H3  -70.9 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -9.5 dB
+    ok    PUNCH laisse passer le transitoire nettement plus que F76
+  FET ALL-IN       ratio 1200.00 / 1200.00   attaque   0.83 ms   relâch.   201.6 ms   THD  1.132 % (H2  -38.9  H3  -66.6 dB)   30 Hz -0.05  18 kHz +0.01 dB   transitoire 4-8 ms -18.0 dB
+    ok    ALL-IN plus coloré que F76 en ALL
+  L2A TUBE         ratio  3.26 /  3.21   attaque  11.43 ms   relâch.    48.2 ms   THD  0.201 % (H2  -54.0  H3  -69.6 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -6.6 dB
+  L2A GRAY         ratio  3.19 /  3.30   attaque  11.65 ms   relâch.    54.0 ms   THD  0.280 % (H2  -51.1  H3  -68.9 dB)   30 Hz -0.05  18 kHz -1.35 dB   transitoire 4-8 ms  -6.4 dB
+  L2A SILVER       ratio  3.39 /  3.05   attaque   7.70 ms   relâch.    33.8 ms   THD  0.124 % (H2  -59.1  H3  -65.3 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -8.4 dB
+  L2A L2           ratio  8.25 / 10.59   attaque   9.61 ms   relâch.    65.9 ms   THD  0.194 % (H2  -54.8  H3  -63.9 dB)   30 Hz -0.05  18 kHz -2.36 dB   transitoire 4-8 ms  -9.5 dB
+  OPTICAL SMOOTH   ratio  2.94 /  3.68   attaque  15.44 ms   relâch.    90.2 ms   THD  0.133 % (H2  -57.7  H3  -73.6 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -4.6 dB
+  OPTICAL VOCAL    ratio  3.40 /  3.05   attaque  10.28 ms   relâch.    41.5 ms   THD  0.161 % (H2  -56.1  H3  -68.1 dB)   30 Hz -0.05  18 kHz -0.00 dB   transitoire 4-8 ms  -7.4 dB
+  OPTICAL VINTAGE  ratio  3.20 /  3.31   attaque  13.40 ms   relâch.    63.4 ms   THD  0.375 % (H2  -48.6  H3  -66.6 dB)   30 Hz -0.05  18 kHz -1.85 dB   transitoire 4-8 ms  -5.6 dB
+    ok    SMOOTH : attaque plus lente que TUBE
+    ok    SMOOTH : genou plus large (compression plus progressive près du seuil)
+    ok    VINTAGE : plus d'harmoniques, aigu adouci
+    présence : 3 kHz moins 300 Hz : VOCAL +1.5 dB de réduction, TUBE +0.5 dB
+    ok    VOCAL : le détecteur réagit davantage à la présence
+
+TOUT EST BON

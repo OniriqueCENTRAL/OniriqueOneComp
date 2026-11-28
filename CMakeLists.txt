@@ -68,6 +68,3 @@ if(ONECOMP_TESTS)
     endif()
     target_link_libraries(ChainBench PRIVATE juce::juce_dsp juce::juce_audio_basics juce::juce_recommended_config_flags)
 endif()
-
-    target_link_libraries(Diag PRIVATE juce::juce_dsp juce::juce_audio_basics juce::juce_recommended_config_flags)
-endif()

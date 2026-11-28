@@ -37,6 +37,20 @@ inline void bubble (juce::Graphics& g, juce::Point<float> c, const juce::String&
 }
 
 //==============================================================================
+/** Un Slider qui signale lui-même survol et appui (la bulle s'appuie là-dessus, pas sur l'état global de la souris). */
+class LiveSlider : public juce::Slider
+{
+public:
+    std::function<void()> onLive;
+    bool hover = false, held = false;
+    bool live() const noexcept { return hover || held; }
+    void mouseEnter (const juce::MouseEvent& e) override { hover = true; juce::Slider::mouseEnter (e); if (onLive) onLive(); }
+    void mouseExit (const juce::MouseEvent& e) override { hover = false; juce::Slider::mouseExit (e); if (onLive) onLive(); }
+    void mouseDown (const juce::MouseEvent& e) override { held = true; juce::Slider::mouseDown (e); if (onLive) onLive(); }
+    void mouseUp (const juce::MouseEvent& e) override { held = false; juce::Slider::mouseUp (e); if (onLive) onLive(); }
+};
+
+//==============================================================================
 /** Un gros (ou petit) potard : le potard à graduations, le nom dessous, précédé de AUTO quand le réglage a son
     automatique (un clic sur AUTO l'allume) ; au survol, la bulle nom / valeur. */
 class Dial : public juce::Component, public juce::SettableTooltipClient
@@ -58,7 +72,7 @@ public:
         slider.onValueChange = [this] { repaint(); };
         slider.onDragStart = [this] { repaint(); };
         slider.onDragEnd = [this] { repaint(); };
-        slider.addMouseListener (this, false);
+        slider.onLive = [this] { repaint(); };
         addAndMakeVisible (slider);
         if (autoP != nullptr)
         {
@@ -67,7 +81,7 @@ public:
             autoAtt->sendInitialUpdate();
         }
     }
-    ~Dial() override { slider.removeMouseListener (this); slider.setLookAndFeel (nullptr); }
+    ~Dial() override { slider.setLookAndFeel (nullptr); }
 
     void setScale (float s) { u = s; resized(); repaint(); }
     void setTip (const juce::String& t) { setTooltip (t); }
@@ -89,7 +103,7 @@ public:
             const float aw = juce::GlyphArrangement::getStringWidth (af, "AUTO "), lw = juce::GlyphArrangement::getStringWidth (lf, label);
             const float x0 = row.getCentreX() - 0.5f * (aw + lw);
             autoRect = R (x0 - 3 * u, row.getY(), aw + 3 * u, row.getHeight());
-            const bool over = autoRect.contains (getMouseXYRelative().toFloat()) && isMouseOver (false);
+            const bool over = overAuto;
             text (g, "AUTO", R (x0, row.getY(), aw, row.getHeight()), af, autoOn ? onirique::look::emberPink : (over ? haze.brighter (0.3f) : dim),
                   juce::Justification::centredLeft);
             text (g, label, R (x0 + aw, row.getY(), lw + 2 * u, row.getHeight()), lf, bone.withAlpha (0.9f), juce::Justification::centredLeft);
@@ -99,22 +113,25 @@ public:
     }
     void paintOverChildren (juce::Graphics& g) override
     {
-        if (slider.isMouseOverOrDragging())
+        if (slider.live())
         {
             const auto k = slider.getBounds().toFloat();
             bubble (g, { k.getCentreX(), std::min (k.getBottom() + 2 * u, (float) getHeight() - 19 * u) }, label, param.getCurrentValueAsText(), u);
         }
     }
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
-    void mouseMove (const juce::MouseEvent& e) override { if (e.eventComponent == this && autoParam != nullptr) repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { if (overAuto) { overAuto = false; repaint(); } }
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        const bool o = autoParam != nullptr && autoRect.contains (e.position);
+        if (o != overAuto) { overAuto = o; repaint(); }
+    }
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (e.eventComponent == this && autoAtt != nullptr && autoRect.contains (e.position))
+        if (autoAtt != nullptr && autoRect.contains (e.position))
             autoAtt->setValueAsCompleteGesture (autoOn ? 0.0f : 1.0f);
     }
 
-    juce::Slider slider;
+    LiveSlider slider;
 
 private:
     bool small() const { return slider.getWidth() < 80 * u; }
@@ -125,7 +142,7 @@ private:
     juce::SliderParameterAttachment attachment;
     juce::RangedAudioParameter* autoParam = nullptr;
     std::unique_ptr<juce::ParameterAttachment> autoAtt;
-    bool autoOn = false;
+    bool autoOn = false, overAuto = false;
     R autoRect;
     float u = 1.0f;
 };
@@ -168,18 +185,20 @@ public:
         g.setColour (isEnabled() ? onirique::look::emberPink : dim); g.fillPath (cap);
         text (g, label, R (0, arc.getBottom() + 4 * u, (float) getWidth(), 16 * u), font (Face::body, 10.0f * u, 0.14f),
               isEnabled() ? bone.withAlpha (0.85f) : dim);
-        if (isMouseOverOrDragging() && isEnabled())
+        if ((hover || held) && isEnabled())
             bubble (g, { (float) getWidth() * 0.5f, (float) getHeight() - 19 * u }, label, param.getCurrentValueAsText(), u);
     }
+    void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hover = false; repaint(); }
 
-    void mouseDown (const juce::MouseEvent& e) override { start = param.getValue(); last = e.position; acc = start; attachment.beginGesture(); }
+    void mouseDown (const juce::MouseEvent& e) override { held = true; start = param.getValue(); last = e.position; acc = start; attachment.beginGesture(); repaint(); }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         const auto d = e.position - last; last = e.position;
         acc = juce::jlimit (0.0f, 1.0f, acc + (d.x - d.y) / ((e.mods.isShiftDown() ? 900.0f : 220.0f) * u));
         attachment.setValueAsPartOfGesture (param.convertFrom0to1 (acc));
     }
-    void mouseUp (const juce::MouseEvent&) override { attachment.endGesture(); }
+    void mouseUp (const juce::MouseEvent&) override { held = false; attachment.endGesture(); repaint(); }
     void mouseDoubleClick (const juce::MouseEvent&) override { attachment.setValueAsCompleteGesture (param.convertFrom0to1 (param.getDefaultValue())); }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
     {
@@ -205,6 +224,7 @@ private:
     bool bipolar;
     juce::ParameterAttachment attachment;
     float u = 1.0f, start = 0.0f, acc = 0.0f;
+    bool hover = false, held = false;
     juce::Point<float> last;
 };
 

@@ -297,7 +297,8 @@ public:
     }
     ~Display() override { stopTimer(); }
     void setScale (float s) { u = s; repaint(); }
-    void setSlot (int s) { slot = s; std::fill (hin.begin(), hin.end(), -120.0f); std::fill (hout.begin(), hout.end(), -120.0f); std::fill (hgr.begin(), hgr.end(), 0.0f); repaint(); }
+    /** changer de module garde l'historique (il se renouvelle en quelques secondes) : le graphe ne se vide pas à chaque clic */
+    void setSlot (int s) { slot = s; repaint(); }
     /** la hauteur (points) de la bande des commandes, sous le graphe */
     float controlsH = 270.0f;
 
@@ -319,8 +320,8 @@ public:
                 const float y = yOf (d);
                 g.setColour (juce::Colours::white.withAlpha (d == 0.0f ? 0.07f : 0.035f));
                 g.fillRect (R (pl.getX(), y, pl.getWidth(), 1.0f));
-                text (g, juce::String ((int) d), R (pl.getRight() - 36 * u, y - 7 * u, 30 * u, 14 * u), font (Face::mono, 10 * u), haze.withAlpha (0.8f),
-                      juce::Justification::centredRight);
+                text (g, juce::String ((int) d), R (pl.getRight() - 36 * u, std::max (y - 7 * u, top() + 1 * u), 30 * u, 14 * u), font (Face::mono, 10 * u),
+                      haze.withAlpha (0.8f), juce::Justification::centredRight);
             }
             // l'historique
             const int N = (int) hin.size();
@@ -472,7 +473,7 @@ private:
         return R (x - 1 * u, plot().getCentreY() - 38 * u, 20 * u, 76 * u);
     }
     R rangeButton() const { const auto pl = plot(); return R (pl.getRight() - 60 * u, pl.getBottom() - 32 * u, 52 * u, 24 * u); }
-    float top() const { return 18 * u; }
+    float top() const { return 3 * u; }   // le 0 dB tout en haut : le graphe prend toute la hauteur
     float yOf (float db) const { const auto pl = plot(); return top() + (pl.getBottom() - top()) * juce::jlimit (0.0f, 1.02f, -db / (float) rangeDb); }
     float dbOf (float y) const { const auto pl = plot(); return -(float) rangeDb * (y - top()) / (pl.getBottom() - top()); }
     bool nearThreshold (juce::Point<float> pt) const
@@ -499,7 +500,7 @@ private:
         const auto col = getLocalBounds().toFloat().removeFromRight (meterW * u).reduced (6 * u, 0);
         const float bw = 12 * u, gap = 9 * u;
         const float x0 = col.getCentreX() - (3 * bw + 2 * gap) * 0.5f;
-        const float y0 = top(), y1 = (float) getHeight() - 12 * u;
+        const float y0 = 18 * u, y1 = (float) getHeight() - 12 * u;
         auto yM = [&] (float db) { return y0 + (y1 - y0) * juce::jlimit (0.0f, 1.0f, -db / 60.0f); };
         auto bar = [&] (int k, float db, juce::Colour c, bool fromTop, float peak, const char* name)
         {
@@ -581,7 +582,7 @@ public:
         for (int i = 0; i < (int) list.size(); ++i)
         {
             const auto r = item (i);
-            const bool over = r.contains (getMouseXYRelative().toFloat());
+            const bool over = r.contains (mousePos);
             if (over) hoverIdx = i;
             if (i == cur) onirique::da::seg (g, r, 0.8f, 0.0f, u, 8 * u);
             else if (over) { g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 8 * u); }
@@ -593,6 +594,8 @@ public:
         text (g, juce::String (list[(size_t) show].name) + "  —  " + fr (list[(size_t) show].blurb), foot, font (Face::body, 12 * u, 0.02f), bone,
               juce::Justification::centredLeft);
     }
+    void mouseMove (const juce::MouseEvent& e) override { mousePos = e.position; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { mousePos = { -1.0f, -1.0f }; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         for (int i = 0; i < (int) onecomp::styles().size(); ++i)
@@ -620,6 +623,7 @@ private:
     OneCompProcessor& p;
     int slot = 0;
     mutable int hoverIdx = -1;
+    juce::Point<float> mousePos { -1.0f, -1.0f };
     float u = 1.0f;
 };
 

@@ -112,7 +112,7 @@ public:
     void setSidechainOpen (bool on) { scToggle.on = on; scToggle.repaint(); }
     void setCharacterOpen (bool on) { charOpen = on; }
     /** le centre du bouton CHARACTER (points, dans ce panneau) */
-    static constexpr float charX = 432, charY = 86, charW = 160;
+    static constexpr float charX = 502, charY = 86, charW = 160;
 
     void setScale (float s)
     {
@@ -126,15 +126,16 @@ public:
     void resized() override
     {
         auto bigAt = [this] (ui::Dial& d, float cx) { put (d, u, cx - 70, 4, 140, 140); };
-        bigAt (thr, 214); bigAt (ratio, 370); bigAt (attack, 654); bigAt (release, 810);
-        put (input, u, 76 - 52, 10, 104, 94); put (branch, u, 76 - 52, 138, 104, 94);
-        put (out, u, 958 - 55, 10, 110, 94); put (mix, u, 958 - 55, 138, 110, 94);
+        // symétrique autour du STYLE (centre 582 de la bande de 1164 points) : INPUT / GAIN, THRESHOLD / RELEASE, RATIO / ATTACK
+        bigAt (thr, 240); bigAt (ratio, 410); bigAt (attack, 754); bigAt (release, 924);
+        put (input, u, 82 - 52, 10, 104, 94); put (branch, u, 82 - 52, 138, 104, 94);
+        put (out, u, 1082 - 55, 10, 110, 94); put (mix, u, 1082 - 55, 138, 110, 94);
         auto arcAt = [this] (ui::ArcSlider& a, float cx) { put (a, u, cx - 72, 160, 144, 56); };
-        arcAt (knee, 214); arcAt (range, 370); arcAt (lookahead, 654); arcAt (hold, 810);
-        put (audition, u, 214 - 74, 2, 26, 26);
-        put (style, u, 432, 26, 160, 50);
+        arcAt (knee, 240); arcAt (range, 410); arcAt (lookahead, 754); arcAt (hold, 924);
+        put (audition, u, 240 - 74, 2, 26, 26);
+        put (style, u, 502, 26, 160, 50);
         put (character, u, charX, charY, charW, 26);
-        put (scToggle, u, 412, 226, 200, 28);
+        put (scToggle, u, 482, 226, 200, 28);
     }
 
 private:

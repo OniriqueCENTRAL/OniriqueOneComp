@@ -2,7 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
-#include "Controls.h"
+#include "CompControls.h"
 #include "../PluginProcessor.h"
 
 //==============================================================================
@@ -12,17 +12,6 @@
 //==============================================================================
 namespace ui
 {
-using R = juce::Rectangle<float>;
-inline juce::String fr (const char* s) { return juce::String::fromUTF8 (s); }
-
-/** une modification de paramètre complète (geste d'automation compris) */
-inline void setParam (juce::RangedAudioParameter& p, float plain)
-{
-    p.beginChangeGesture();
-    p.setValueNotifyingHost (p.convertTo0to1 (plain));
-    p.endChangeGesture();
-}
-
 /** la courbe statique d'un module (sortie en fonction de l'entrée, dBFS), d'après ses réglages, pour l'écran */
 inline float curveOut (int styleIdx, float thr, float ratio, float knee, float range, float in)
 {
@@ -54,88 +43,99 @@ inline float curveOut (int styleIdx, float thr, float ratio, float knee, float r
 }
 
 //==============================================================================
-/** La CHAÎNE : une tuile par module (nom, style, ON, réduction en direct), « + » pour ajouter. Clic : choisir ;
-    glisser : déplacer ; clic droit : renommer, dupliquer, copier, coller, parallèle, solo, retirer. */
+/** La CHAÎNE, en onglets au-dessus de l'écran : un onglet par compresseur (témoin ON, nom, famille, réduction en
+    direct), « + » pour en ajouter un. Clic : le choisir ; glisser : le déplacer ; double-clic : le renommer ;
+    clic droit : renommer, dupliquer, copier, coller, parallèle, solo, retirer. */
 class ChainStrip : public juce::Component, private juce::Timer
 {
 public:
-    explicit ChainStrip (OneCompProcessor& proc) : p (proc) { startTimerHz (30); setRepaintsOnMouseActivity (true); }
+    explicit ChainStrip (OneCompProcessor& proc) : p (proc)
+    {
+        startTimerHz (30);
+        setRepaintsOnMouseActivity (true);
+        addChildComponent (editor);
+        editor.setJustification (juce::Justification::centredLeft);
+        editor.setColour (juce::TextEditor::backgroundColourId, onirique::da::deep);
+        editor.setColour (juce::TextEditor::textColourId, bone);
+        editor.setColour (juce::TextEditor::outlineColourId, accent.withAlpha (0.6f));
+        editor.setColour (juce::TextEditor::focusedOutlineColourId, onirique::look::emberPink);
+        editor.setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.5f));
+        editor.setColour (juce::CaretComponent::caretColourId, onirique::look::emberPink);
+        editor.onReturnKey = [this] { commitRename(); };
+        editor.onEscapeKey = [this] { editing = -1; editor.setVisible (false); };
+        editor.onFocusLost = [this] { commitRename(); };
+    }
     ~ChainStrip() override { stopTimer(); }
     std::function<void (int)> onSelect;
     void setScale (float s) { u = s; repaint(); }
     void setSelected (int s) { selected = s; repaint(); }
+    void openAddMenu() { addMenu(); }
 
     void paint (juce::Graphics& g) override
     {
         const int n = p.moduleCount();
-        text (g, "COMPRESSOR CHAIN", R (0, 0, 180 * u, 14 * u), font (Face::body, 9.5f * u, 0.2f), haze, juce::Justification::centredLeft);
+        const int solo = juce::roundToInt (p.value (params::solo)) - 1;
         for (int i = 0; i < n; ++i)
         {
             auto r = tile (i);
             if (dragFrom == i && dragging) r = r.withX (dragX - grabDx);
             const bool sel = i == selected, on = p.value (params::id (i, "on")) > 0.5f;
             const bool par = i > 0 && p.value (params::id (i, "parallel")) > 0.5f;
-            const int solo = juce::roundToInt (p.value (params::solo)) - 1;
-            onirique::da::glass (g, r, 10 * u, u, false);
-            if (sel) onirique::da::seg (g, r, 0.55f, 0.0f, u, 10 * u);
-            else if (r.contains (getMouseXYRelative().toFloat())) { g.setColour (juce::Colours::white.withAlpha (0.04f)); g.fillRoundedRectangle (r, 10 * u); }
-            // ON
-            onirique::da::led (g, { r.getX() + 14 * u, r.getY() + 15 * u }, 5.0f * u, on ? 1.0f : 0.0f);
+            onirique::da::glass (g, r, 9 * u, u, false);
+            if (sel) onirique::da::seg (g, r, 0.6f, 0.0f, u, 9 * u);
+            else if (r.contains (getMouseXYRelative().toFloat())) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (r, 9 * u); }
+            onirique::da::led (g, ledPos (r), 5.0f * u, on ? 1.0f : 0.0f);
             const auto& st = onecomp::styles()[(size_t) juce::jlimit (0, (int) onecomp::styles().size() - 1, (int) p.value (params::id (i, "style")))];
             const auto name = p.moduleName (i).isNotEmpty() ? p.moduleName (i) : juce::String (st.name);
-            text (g, juce::String (i + 1), R (r.getRight() - 22 * u, r.getY() + 6 * u, 16 * u, 14 * u), font (Face::mono, 9.5f * u), dim);
-            text (g, name, R (r.getX() + 26 * u, r.getY() + 6 * u, r.getWidth() - 50 * u, 16 * u), font (Face::display, 10.5f * u, 0.06f),
+            text (g, juce::String (i + 1), R (r.getRight() - 20 * u, r.getY() + 5 * u, 14 * u, 13 * u), font (Face::mono, 9 * u), sel ? bone : dim);
+            text (g, name, R (r.getX() + 24 * u, r.getY() + 5 * u, r.getWidth() - 46 * u, 15 * u), font (Face::display, 10 * u, 0.05f),
                   on ? bone : haze, juce::Justification::centredLeft);
-            text (g, juce::String (st.family) + (solo == i ? fr ("  ·  SOLO") : juce::String()), R (r.getX() + 26 * u, r.getY() + 22 * u, r.getWidth() - 34 * u, 12 * u),
-                  font (Face::body, 8.5f * u, 0.16f), solo == i ? onirique::look::emberPink : dim, juce::Justification::centredLeft);
+            text (g, juce::String (st.family) + (solo == i ? fr ("  ·  SOLO") : juce::String()), R (r.getX() + 24 * u, r.getY() + 20 * u, r.getWidth() - 30 * u, 11 * u),
+                  font (Face::body, 8 * u, 0.16f), solo == i ? onirique::look::emberPink : (sel ? haze.brighter (0.3f) : dim), juce::Justification::centredLeft);
             // la réduction en direct
-            const auto bar = R (r.getX() + 10 * u, r.getBottom() - 11 * u, r.getWidth() - 20 * u, 4 * u);
-            g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (bar, 2 * u);
+            const auto bar = R (r.getX() + 9 * u, r.getBottom() - 7 * u, r.getWidth() - 18 * u, 3 * u);
+            g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (bar, 1.5f * u);
             const float frac = juce::jlimit (0.0f, 1.0f, gr[(size_t) i] / 24.0f);
-            g.setColour (accent.withAlpha (on ? 0.95f : 0.3f)); g.fillRoundedRectangle (bar.withWidth (std::max (0.0f, bar.getWidth() * frac)), 2 * u);
-            // liaison avec le module précédent : flèche (série) ou crochet (parallèle)
+            g.setColour (onirique::look::emberPink.withAlpha (on ? 0.95f : 0.3f)); g.fillRoundedRectangle (bar.withWidth (std::max (0.0f, bar.getWidth() * frac)), 1.5f * u);
+            // la liaison avec le précédent : flèche (série) ou deux traits (parallèle)
             if (i > 0)
             {
                 const auto prev = tile (i - 1);
                 const float x0 = prev.getRight() + 2 * u, x1 = r.getX() - 2 * u, y = r.getCentreY();
-                g.setColour (par ? onirique::look::emberPink : haze.withAlpha (0.6f));
-                if (par)
-                {
-                    text (g, "||", R (x0, y - 8 * u, x1 - x0, 16 * u), font (Face::mono, 11 * u), onirique::look::emberPink);
-                }
+                if (par) text (g, "||", R (x0, y - 8 * u, x1 - x0, 16 * u), font (Face::mono, 10 * u), onirique::look::emberPink);
                 else
                 {
-                    juce::Path a; a.startNewSubPath (x0 + 2 * u, y); a.lineTo (x1 - 3 * u, y);
-                    a.startNewSubPath (x1 - 7 * u, y - 4 * u); a.lineTo (x1 - 3 * u, y); a.lineTo (x1 - 7 * u, y + 4 * u);
-                    g.strokePath (a, juce::PathStrokeType (1.3f * u));
+                    juce::Path a; a.startNewSubPath (x0 + 1 * u, y); a.lineTo (x1 - 2 * u, y);
+                    a.startNewSubPath (x1 - 6 * u, y - 3.5f * u); a.lineTo (x1 - 2 * u, y); a.lineTo (x1 - 6 * u, y + 3.5f * u);
+                    g.setColour (haze.withAlpha (0.6f)); g.strokePath (a, juce::PathStrokeType (1.2f * u));
                 }
             }
         }
         if (n < params::kSlots)
         {
-            const auto r = tile (n).withWidth (44 * u);
-            onirique::da::glass (g, r, 10 * u, u, false);
+            const auto r = plusTile();
             const bool over = r.contains (getMouseXYRelative().toFloat());
-            text (g, "+", r, font (Face::display, 18 * u), over ? onirique::look::emberPink : bone);
+            onirique::da::glass (g, r, 9 * u, u, false);
+            if (over) onirique::da::seg (g, r, 0.0f, 1.0f, u, 9 * u);
+            text (g, "+", r.translated (0, -1 * u), font (Face::display, 16 * u), over ? onirique::look::emberPink : bone);
         }
         if (dragging)
         {
-            const int to = dropIndex();
-            const auto t = tile (to);
+            const auto t = tile (dropIndex());
             g.setColour (onirique::look::emberPink);
-            g.fillRect (R (t.getX() - 5 * u, t.getY(), 2 * u, t.getHeight()));
+            g.fillRect (R (t.getX() - 10 * u, t.getY(), 2 * u, t.getHeight()));
         }
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
         const int n = p.moduleCount();
+        if (n < params::kSlots && plusTile().contains (e.position)) { addMenu(); return; }
         const int i = hit (e.position);
-        if (i == n && n < params::kSlots && tile (n).withWidth (44 * u).contains (e.position)) { addMenu(); return; }
-        if (i < 0 || i >= n) return;
-        if (e.mods.isPopupMenu()) { moduleMenu (i); return; }
+        if (i < 0) return;
+        if (e.mods.isPopupMenu()) { select (i); moduleMenu (i); return; }
         const auto r = tile (i);
-        if (juce::Point<float> (r.getX() + 14 * u, r.getY() + 15 * u).getDistanceFrom (e.position) < 9 * u)
+        if (ledPos (r).getDistanceFrom (e.position) < 9 * u)
         {
             setParam (p.param (params::id (i, "on")), p.value (params::id (i, "on")) > 0.5f ? 0.0f : 1.0f);
             repaint(); return;
@@ -158,17 +158,15 @@ public:
         }
         dragging = false; dragFrom = -1; repaint();
     }
-    void mouseDoubleClick (const juce::MouseEvent& e) override
-    {
-        const int i = hit (e.position);
-        if (i >= 0 && i < p.moduleCount()) rename (i);
-    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { const int i = hit (e.position); if (i >= 0) rename (i); }
 
 private:
-    R tile (int i) const { const float w = 142 * u, gap = 26 * u; return R (i * (w + gap), 18 * u, w, getHeight() - 20 * u); }
+    R tile (int i) const { const float w = 124 * u, gap = 20 * u; return R (i * (w + gap), 0.0f, w, (float) getHeight()); }
+    R plusTile() const { return tile (p.moduleCount()).withWidth (40 * u); }
+    juce::Point<float> ledPos (R r) const { return { r.getX() + 13 * u, r.getY() + 13 * u }; }
     int hit (juce::Point<float> pt) const
     {
-        for (int i = 0; i <= p.moduleCount() && i < params::kSlots; ++i) if (tile (i).contains (pt)) return i;
+        for (int i = 0; i < p.moduleCount(); ++i) if (tile (i).contains (pt)) return i;
         return -1;
     }
     int dropIndex() const
@@ -182,6 +180,7 @@ private:
     void addMenu()
     {
         juce::PopupMenu m;
+        daMenu (m, *this);
         m.addSectionHeader (fr ("AJOUTER UN COMPRESSEUR"));
         juce::String fam;
         const auto& list = onecomp::styles();
@@ -193,7 +192,8 @@ private:
         }
         m.addSubMenu (fam, sub);
         juce::Component::SafePointer<ChainStrip> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (plusTile().toNearestInt())),
+                         [safe] (int r)
         {
             if (safe == nullptr || r < 1000) return;
             safe->p.addModule (r - 1000);
@@ -204,6 +204,7 @@ private:
     void moduleMenu (int i)
     {
         juce::PopupMenu m;
+        daMenu (m, *this);
         const bool par = p.value (params::id (i, "parallel")) > 0.5f;
         const int solo = juce::roundToInt (p.value (params::solo)) - 1;
         m.addItem (1, fr ("Renommer…"));
@@ -217,7 +218,8 @@ private:
         m.addSeparator();
         m.addItem (8, fr ("Retirer"), p.moduleCount() > 1);
         juce::Component::SafePointer<ChainStrip> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe, i, par, solo] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (tile (i).toNearestInt())),
+                         [safe, i, par, solo] (int r)
         {
             if (safe == nullptr) return;
             auto& pr = safe->p;
@@ -237,17 +239,24 @@ private:
         });
     }
 
+    /** renommer sur place : un champ de texte sur l'onglet (Entrée : valider ; Échap : annuler) */
     void rename (int i)
     {
-        auto* w = new juce::AlertWindow (fr ("Renommer le module"), {}, juce::MessageBoxIconType::NoIcon, this);
-        w->addTextEditor ("name", p.moduleName (i), {});
-        w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        w->addButton (fr ("Annuler"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        juce::Component::SafePointer<ChainStrip> safe (this);
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, i] (int r)
-        {
-            if (safe != nullptr && r == 1) { safe->p.setModuleName (i, w->getTextEditorContents ("name")); safe->repaint(); }
-        }), true);
+        editing = i;
+        editor.setFont (font (Face::body, 12 * u, 0.04f));
+        editor.setIndents (juce::roundToInt (8 * u), 0);
+        editor.setBounds (tile (i).reduced (3 * u).toNearestInt());
+        editor.setText (p.moduleName (i), false);
+        editor.setVisible (true);
+        editor.grabKeyboardFocus();
+        editor.selectAll();
+    }
+    void commitRename()
+    {
+        if (editing >= 0 && editing < p.moduleCount()) p.setModuleName (editing, editor.getText().trim().substring (0, 24));
+        editing = -1;
+        editor.setVisible (false);
+        repaint();
     }
 
     void timerCallback() override
@@ -264,133 +273,181 @@ private:
     }
 
     OneCompProcessor& p;
+    juce::TextEditor editor;
     float u = 1.0f, dragX = 0.0f, grabDx = 0.0f;
-    int selected = 0, dragFrom = -1, lastCount = 0;
+    int selected = 0, dragFrom = -1, lastCount = 0, editing = -1;
     bool dragging = false;
     std::array<float, params::kSlots> gr {};
 };
 
 //==============================================================================
-/** L'ÉCRAN du module choisi : à gauche, les niveaux qui défilent (entrée en voile, sortie en trait, réduction en rideau
-    depuis le haut, seuil) ; à droite, la courbe de compression (seuil et genou), le point du niveau actuel. Glisser dans
-    la courbe ou sur le trait de seuil : THRESHOLD. */
+/** L'ÉCRAN du module choisi, comme sur un Pro-C : les niveaux défilent sur toute la largeur (entrée en voile gris,
+    sortie en trait clair, réduction en trait braise depuis le haut), une seule échelle en dB à droite ; à gauche, la
+    courbe de compression (KNEE, repliable) sur la même échelle verticale ; à droite, les vu-mètres IN, OUT et GR.
+    Le seuil se règle en glissant dans la courbe ou sur son trait. En bas à droite, l'étendue de l'échelle. */
 class Display : public juce::Component, private juce::Timer
 {
 public:
-    explicit Display (OneCompProcessor& proc) : p (proc) { startTimerHz (60); }
+    static constexpr float meterW = 84.0f;
+    explicit Display (OneCompProcessor& proc) : p (proc)
+    {
+        rangeDb = (int) p.apvts.state.getProperty ("displayRange", 36);
+        kneeOpen = (bool) p.apvts.state.getProperty ("kneeOpen", true);
+        startTimerHz (60);
+    }
     ~Display() override { stopTimer(); }
     void setScale (float s) { u = s; repaint(); }
     void setSlot (int s) { slot = s; std::fill (hin.begin(), hin.end(), -120.0f); std::fill (hout.begin(), hout.end(), -120.0f); std::fill (hgr.begin(), hgr.end(), 0.0f); repaint(); }
+    /** la hauteur (points) des commandes posées en bas de l'écran : on y assombrit le fond pour les lire */
+    float controlsH = 262.0f;
 
     void paint (juce::Graphics& g) override
     {
         const auto all = getLocalBounds().toFloat();
-        const auto hist = histArea(), curve = curveArea();
-        onirique::da::glass (g, hist, 12 * u, u);
-        onirique::da::glass (g, curve, 12 * u, u);
+        onirique::da::glass (g, all, 12 * u, u);
+        const auto pl = plot();
         const float thr = p.value (params::id (slot, "thr"));
-        // ---- l'historique
         {
-            const auto r = hist.reduced (12 * u, 10 * u);
-            auto yOf = [&] (float db) { return r.getBottom() - r.getHeight() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-            for (float d : { -6.0f, -12.0f, -18.0f, -24.0f, -36.0f, -48.0f })
+            juce::Graphics::ScopedSaveState save (g);
+            juce::Path clip; clip.addRoundedRectangle (all.reduced (1.0f), 12 * u);
+            g.reduceClipRegion (clip);
+            // la grille et l'échelle (à droite du tracé)
+            const float step = rangeDb <= 12 ? 1.0f : rangeDb <= 24 ? 2.0f : rangeDb <= 36 ? 3.0f : rangeDb <= 48 ? 4.0f : 6.0f;
+            for (float d = 0.0f; d >= -(float) rangeDb + 0.01f; d -= step)
             {
-                g.setColour (juce::Colours::white.withAlpha (0.05f));
-                g.fillRect (R (r.getX(), yOf (d), r.getWidth(), 1.0f));
-                text (g, juce::String ((int) d), R (r.getRight() - 30 * u, yOf (d) - 12 * u, 28 * u, 11 * u), font (Face::mono, 8.5f * u), dim, juce::Justification::centredRight);
+                const float y = yOf (d);
+                g.setColour (juce::Colours::white.withAlpha (d == 0.0f ? 0.07f : 0.035f));
+                g.fillRect (R (pl.getX(), y, pl.getWidth(), 1.0f));
+                text (g, juce::String ((int) d), R (pl.getRight() - 36 * u, y - 7 * u, 30 * u, 14 * u), font (Face::mono, 10 * u), haze.withAlpha (0.8f),
+                      juce::Justification::centredRight);
             }
+            // l'historique
             const int N = (int) hin.size();
-            const float dx = r.getWidth() / (float) (N - 1);
-            juce::Path pin, pout, pgr;
-            pin.startNewSubPath (r.getX(), r.getBottom());
-            for (int k = 0; k < N; ++k) pin.lineTo (r.getX() + dx * k, yOf (hin[(size_t) ((head + k) % N)]));
-            pin.lineTo (r.getRight(), r.getBottom()); pin.closeSubPath();
-            g.setColour (haze.withAlpha (0.22f)); g.fillPath (pin);
+            const float dx = pl.getWidth() / (float) (N - 1);
+            auto at = [&] (const std::array<float, 480>& a, int k) { return a[(size_t) ((head + k) % N)]; };
+            juce::Path pin, pinL, pout, pgr, pgrF;
+            pin.startNewSubPath (pl.getX(), pl.getBottom());
             for (int k = 0; k < N; ++k)
             {
-                const float x = r.getX() + dx * k, y = yOf (hout[(size_t) ((head + k) % N)]);
+                const float x = pl.getX() + dx * k, y = yOf (at (hin, k));
+                pin.lineTo (x, y);
+                if (k == 0) pinL.startNewSubPath (x, y); else pinL.lineTo (x, y);
+            }
+            pin.lineTo (pl.getRight(), pl.getBottom()); pin.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (haze.withAlpha (0.26f), 0, pl.getY(), haze.withAlpha (0.08f), 0, pl.getBottom(), false));
+            g.fillPath (pin);
+            g.setColour (haze.withAlpha (0.45f)); g.strokePath (pinL, juce::PathStrokeType (1.0f * u));
+            for (int k = 0; k < N; ++k)
+            {
+                const float x = pl.getX() + dx * k, y = yOf (at (hout, k));
                 if (k == 0) pout.startNewSubPath (x, y); else pout.lineTo (x, y);
             }
-            g.setColour (bone.withAlpha (0.9f)); g.strokePath (pout, juce::PathStrokeType (1.3f * u));
-            // la réduction : un rideau depuis le haut (24 dB = un tiers de la hauteur)
-            pgr.startNewSubPath (r.getX(), r.getY());
-            for (int k = 0; k < N; ++k) pgr.lineTo (r.getX() + dx * k, r.getY() + r.getHeight() * 0.33f * juce::jlimit (0.0f, 1.0f, hgr[(size_t) ((head + k) % N)] / 24.0f));
-            pgr.lineTo (r.getRight(), r.getY()); pgr.closeSubPath();
-            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.75f), 0, r.getY(), accent.withAlpha (0.15f), 0, r.getY() + r.getHeight() * 0.33f, false));
-            g.fillPath (pgr);
+            g.setColour (bone.withAlpha (0.8f)); g.strokePath (pout, juce::PathStrokeType (1.2f * u));
+            // la réduction : depuis 0 dB vers le bas, en braise (trait et voile)
+            pgrF.startNewSubPath (pl.getX(), yOf (0));
+            for (int k = 0; k < N; ++k)
+            {
+                const float x = pl.getX() + dx * k, y = yOf (-at (hgr, k));
+                pgrF.lineTo (x, y);
+                if (k == 0) pgr.startNewSubPath (x, y); else pgr.lineTo (x, y);
+            }
+            pgrF.lineTo (pl.getRight(), yOf (0)); pgrF.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.35f), 0, yOf (0), accent.withAlpha (0.0f), 0, yOf (-18.0f), false));
+            g.fillPath (pgrF);
+            {
+                juce::Path halo; juce::PathStrokeType (2.5f * u).createStrokedPath (halo, pgr);
+                onirique::da::softGlow (g, halo, accent.withAlpha (0.6f), 6 * u);
+            }
+            g.setColour (onirique::look::emberPink); g.strokePath (pgr, juce::PathStrokeType (2.0f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             // le seuil
-            const float ty = yOf (thr);
-            g.setColour (onirique::look::emberPink.withAlpha (thrHover || thrDrag ? 0.95f : 0.6f));
-            const float dash[] { 6 * u, 4 * u };
-            g.drawDashedLine (juce::Line<float> (r.getX(), ty, r.getRight(), ty), dash, 2, 1.2f * u);
-            text (g, "THRESHOLD " + p.param (params::id (slot, "thr")).getCurrentValueAsText(), R (r.getX() + 6 * u, ty - 15 * u, 200 * u, 13 * u),
-                  font (Face::mono, 9.5f * u), onirique::look::emberPink, juce::Justification::centredLeft);
-            // la réduction maximale récente
-            float grNow = 0.0f; for (int k = N - 8; k < N; ++k) grNow = std::max (grNow, hgr[(size_t) ((head + k) % N)]);
-            text (g, "GR " + juce::String (-grNow, 1) + " dB", R (r.getRight() - 120 * u, r.getY() + 2 * u, 116 * u, 14 * u),
-                  font (Face::mono, 11 * u), bone, juce::Justification::centredRight);
+            {
+                const float ty = yOf (thr);
+                g.setColour (onirique::look::emberPink.withAlpha (thrHover || thrDrag ? 0.9f : 0.45f));
+                const float dash[] { 7 * u, 5 * u };
+                g.drawDashedLine (juce::Line<float> (pl.getX(), ty, pl.getRight(), ty), dash, 2, 1.1f * u);
+            }
+            // la courbe (KNEE) : entrée en abscisse, la même échelle en ordonnée
+            if (kneeOpen)
+            {
+                const auto k = kneeArea();
+                g.setGradientFill (juce::ColourGradient (onirique::da::night.withAlpha (0.55f), k.getX(), 0, onirique::da::night.withAlpha (0.35f), k.getRight(), 0, false));
+                g.fillRect (k);
+                g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillRect (R (k.getRight() - 1.0f, k.getY(), 1.0f, k.getHeight()));
+                auto px = [&] (float db) { return k.getX() + k.getWidth() * juce::jlimit (0.0f, 1.0f, (db + (float) rangeDb) / (float) rangeDb); };
+                const int st = (int) p.value (params::id (slot, "style"));
+                const float ratio = p.value (params::id (slot, "ratio")), knee = p.value (params::id (slot, "knee")), range = p.value (params::id (slot, "range"));
+                g.setColour (juce::Colours::white.withAlpha (0.10f));
+                g.drawLine (px (-(float) rangeDb), yOf (-(float) rangeDb), px (0), yOf (0), 1.0f);
+                // le seuil (vertical, pointillé)
+                const float dash[] { 4 * u, 4 * u };
+                g.setColour (onirique::look::emberPink.withAlpha (0.35f));
+                g.drawDashedLine (juce::Line<float> (px (thr), k.getY(), px (thr), k.getBottom()), dash, 2, 1.0f * u);
+                juce::Path c;
+                const int steps = 160;
+                for (int s = 0; s <= steps; ++s)
+                {
+                    const float in = -(float) rangeDb - 6.0f + ((float) rangeDb + 6.0f) * (float) s / (float) steps;
+                    const float out = curveOut (st, thr, ratio, knee, range, in);
+                    if (s == 0) c.startNewSubPath (px (in), yOf (out)); else c.lineTo (px (in), yOf (out));
+                }
+                {
+                    juce::Path halo; juce::PathStrokeType (3.0f * u).createStrokedPath (halo, c);
+                    onirique::da::softGlow (g, halo, accent.withAlpha (0.7f), 9 * u);
+                }
+                g.setColour (bone); g.strokePath (c, juce::PathStrokeType (2.0f * u));
+                g.setColour (onirique::look::emberPink); g.fillEllipse (R (9 * u, 9 * u).withCentre ({ px (thr), yOf (curveOut (st, thr, ratio, knee, range, thr)) }));
+                const float lv = hin[(size_t) ((head + (int) hin.size() - 1) % (int) hin.size())];
+                if (lv > -(float) rangeDb)
+                {
+                    g.setColour (bone);
+                    g.fillEllipse (R (7 * u, 7 * u).withCentre ({ px (lv), yOf (curveOut (st, thr, ratio, knee, range, lv)) }));
+                }
+            }
+            // le bas assombri, sous les commandes
+            const float fy = all.getBottom() - (controlsH + 40.0f) * u;
+            g.setGradientFill (juce::ColourGradient (onirique::da::night.withAlpha (0.0f), 0, fy, onirique::da::night.withAlpha (0.72f), 0, all.getBottom() - 20 * u, false));
+            g.fillRect (R (all.getX(), fy, pl.getRight() - all.getX(), all.getBottom() - fy));
         }
-        // ---- la courbe
+        // l'onglet KNEE (replier / déplier la courbe)
         {
-            const auto r = curve.reduced (16 * u);
-            auto px = [&] (float db) { return r.getX() + r.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-            auto py = [&] (float db) { return r.getBottom() - r.getHeight() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-            g.setColour (juce::Colours::white.withAlpha (0.05f));
-            for (float d = -48.0f; d < 0.0f; d += 12.0f) { g.fillRect (R (px (d), r.getY(), 1.0f, r.getHeight())); g.fillRect (R (r.getX(), py (d), r.getWidth(), 1.0f)); }
-            g.setColour (juce::Colours::white.withAlpha (0.12f));
-            g.drawLine (px (-60), py (-60), px (0), py (0), 1.0f);
-            const int st = (int) p.value (params::id (slot, "style"));
-            const float ratio = p.value (params::id (slot, "ratio")), knee = p.value (params::id (slot, "knee")), range = p.value (params::id (slot, "range"));
-            juce::Path c;
-            for (int k = 0; k <= 120; ++k)
-            {
-                const float in = -60.0f + 0.5f * k, out = curveOut (st, thr, ratio, knee, range, in);
-                if (k == 0) c.startNewSubPath (px (in), py (out)); else c.lineTo (px (in), py (out));
-            }
-            {
-                juce::Path halo; juce::PathStrokeType (3.0f * u).createStrokedPath (halo, c);
-                onirique::da::softGlow (g, halo, accent.withAlpha (0.7f), 9 * u);
-            }
-            g.setColour (bone); g.strokePath (c, juce::PathStrokeType (2.0f * u));
-            // le seuil (poignée)
-            const float tx = px (thr), tyy = py (curveOut (st, thr, ratio, knee, range, thr));
-            g.setColour (onirique::look::emberPink.withAlpha (0.35f)); g.fillRect (R (tx, r.getY(), 1.0f, r.getHeight()));
-            g.setColour (onirique::look::emberPink); g.fillEllipse (R (10 * u, 10 * u).withCentre ({ tx, tyy }));
-            // le niveau actuel
-            const float lv = hin[(size_t) ((head + (int) hin.size() - 1) % (int) hin.size())];
-            if (lv > -60.0f)
-            {
-                g.setColour (bone);
-                g.fillEllipse (R (7 * u, 7 * u).withCentre ({ px (lv), py (curveOut (st, thr, ratio, knee, range, lv)) }));
-            }
-            text (g, "IN", R (r.getRight() - 24 * u, r.getBottom() - 14 * u, 22 * u, 12 * u), font (Face::body, 8.5f * u, 0.16f), dim);
-            text (g, "OUT", R (r.getX() + 2 * u, r.getY() + 2 * u, 30 * u, 12 * u), font (Face::body, 8.5f * u, 0.16f), dim, juce::Justification::centredLeft);
+            const auto t = kneeTab();
+            const bool over = t.contains (getMouseXYRelative().toFloat());
+            onirique::da::glass (g, t, 7 * u, u, false);
+            if (over) onirique::da::seg (g, t, 0.0f, 1.0f, u, 7 * u);
+            juce::Graphics::ScopedSaveState s (g);
+            g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi, t.getCentreX(), t.getCentreY()));
+            const auto tr = R (t.getHeight(), t.getWidth()).withCentre (t.getCentre());
+            text (g, kneeOpen ? fr ("‹‹  KNEE") : fr ("››  KNEE"), tr, font (Face::body, 9.5f * u, 0.2f), over ? onirique::look::emberPink : bone.withAlpha (0.8f));
         }
-        (void) all;
+        // l'étendue de l'échelle
+        {
+            const auto b = rangeButton();
+            const bool over = b.contains (getMouseXYRelative().toFloat());
+            onirique::da::glass (g, b, 6 * u, u, false);
+            if (over) onirique::da::seg (g, b, 0.0f, 1.0f, u, 6 * u);
+            text (g, juce::String (rangeDb) + " dB", b, font (Face::mono, 10.5f * u), over ? onirique::look::emberPink : bone);
+        }
+        paintMeters (g);
     }
 
-    void mouseMove (const juce::MouseEvent& e) override { const bool h = nearThreshold (e.position); if (h != thrHover) { thrHover = h; repaint(); } }
+    void mouseMove (const juce::MouseEvent& e) override { const bool h = nearThreshold (e.position); if (h != thrHover) { thrHover = h; } repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { thrHover = false; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (curveArea().contains (e.position) || nearThreshold (e.position))
+        if (kneeTab().contains (e.position)) { kneeOpen = ! kneeOpen; p.apvts.state.setProperty ("kneeOpen", kneeOpen, nullptr); repaint(); return; }
+        if (rangeButton().contains (e.position)) { rangeMenu(); return; }
+        if ((kneeOpen && kneeArea().contains (e.position)) || nearThreshold (e.position))
         {
-            thrDrag = true; p.param (params::id (slot, "thr")).beginChangeGesture(); mouseDrag (e);
+            thrDrag = true; fromKnee = kneeOpen && kneeArea().contains (e.position) && ! nearThreshold (e.position);
+            p.param (params::id (slot, "thr")).beginChangeGesture(); mouseDrag (e);
         }
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! thrDrag) return;
         float db;
-        if (curveArea().contains (e.mouseDownPosition))
-        {
-            const auto r = curveArea().reduced (16 * u);
-            db = -60.0f + 60.0f * (e.position.x - r.getX()) / r.getWidth();
-        }
-        else
-        {
-            const auto r = histArea().reduced (12 * u, 10 * u);
-            db = -60.0f + 60.0f * (r.getBottom() - e.position.y) / r.getHeight();
-        }
+        if (fromKnee) { const auto k = kneeArea(); db = -(float) rangeDb + (float) rangeDb * (e.position.x - k.getX()) / k.getWidth(); }
+        else db = dbOf (e.position.y);
         auto& prm = p.param (params::id (slot, "thr"));
         prm.setValueNotifyingHost (prm.convertTo0to1 (juce::jlimit (-60.0f, 0.0f, db)));
         repaint();
@@ -398,33 +455,94 @@ public:
     void mouseUp (const juce::MouseEvent&) override { if (thrDrag) { thrDrag = false; p.param (params::id (slot, "thr")).endChangeGesture(); } }
 
 private:
-    R histArea() const { return getLocalBounds().toFloat().withTrimmedRight (getHeight() + 12 * u); }
-    R curveArea() const { return getLocalBounds().toFloat().removeFromRight ((float) getHeight()); }
+    R plot() const { return getLocalBounds().toFloat().withTrimmedRight (meterW * u); }
+    R kneeArea() const { const auto pl = plot(); return pl.withWidth (std::min (400.0f * u, pl.getWidth() * 0.36f)); }
+    R kneeTab() const
+    {
+        const float x = kneeOpen ? kneeArea().getRight() : plot().getX();
+        return R (x - 1 * u, plot().getY() + 70 * u, 20 * u, 76 * u);
+    }
+    R rangeButton() const { const auto pl = plot(); return R (pl.getRight() - 60 * u, pl.getBottom() - 34 * u, 52 * u, 24 * u); }
+    float top() const { return plot().getY() + 18 * u; }
+    float yOf (float db) const { const auto pl = plot(); return top() + (pl.getBottom() - top()) * juce::jlimit (0.0f, 1.02f, -db / (float) rangeDb); }
+    float dbOf (float y) const { const auto pl = plot(); return -(float) rangeDb * (y - top()) / (pl.getBottom() - top()); }
     bool nearThreshold (juce::Point<float> pt) const
     {
-        const auto r = histArea().reduced (12 * u, 10 * u);
-        const float ty = r.getBottom() - r.getHeight() * juce::jlimit (0.0f, 1.0f, (p.value (params::id (slot, "thr")) + 60.0f) / 60.0f);
-        return r.contains (pt) && std::abs (pt.y - ty) < 6 * u;
+        return plot().contains (pt) && pt.y < getHeight() - controlsH * u && std::abs (pt.y - yOf (p.value (params::id (slot, "thr")))) < 6 * u;
     }
+
+    void rangeMenu()
+    {
+        juce::PopupMenu m;
+        daMenu (m, *this);
+        m.addSectionHeader (fr ("ÉCHELLE"));
+        for (int r : { 12, 24, 36, 48, 60 }) m.addItem (r, juce::String (r) + " dB", true, r == rangeDb);
+        juce::Component::SafePointer<Display> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (rangeButton().toNearestInt())), [safe] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            safe->rangeDb = r; safe->p.apvts.state.setProperty ("displayRange", r, nullptr); safe->repaint();
+        });
+    }
+
+    void paintMeters (juce::Graphics& g)
+    {
+        const auto col = getLocalBounds().toFloat().removeFromRight (meterW * u).reduced (6 * u, 0);
+        const float bw = 12 * u, gap = 9 * u;
+        const float x0 = col.getCentreX() - (3 * bw + 2 * gap) * 0.5f;
+        const float y0 = top(), y1 = (float) getHeight() - 12 * u;
+        auto yM = [&] (float db) { return y0 + (y1 - y0) * juce::jlimit (0.0f, 1.0f, -db / 60.0f); };
+        auto bar = [&] (int k, float db, juce::Colour c, bool fromTop, float peak, const char* name)
+        {
+            const auto r = R (x0 + k * (bw + gap), y0, bw, y1 - y0);
+            g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (r, 3 * u);
+            if (fromTop) { const float y = yM (-db); if (db > 0.05f) { g.setColour (c); g.fillRoundedRectangle (R (r.getX(), y0, bw, y - y0), 3 * u); } }
+            else if (db > -60.0f)
+            {
+                const float y = yM (db);
+                g.setGradientFill (juce::ColourGradient (bone.withAlpha (0.9f), 0, y0, haze.withAlpha (0.55f), 0, y1, false));
+                g.fillRoundedRectangle (R (r.getX(), y, bw, y1 - y), 3 * u);
+                if (db > -0.1f) { g.setColour (onirique::look::emberPink); g.fillRoundedRectangle (R (r.getX(), y0, bw, 4 * u), 2 * u); }
+            }
+            const float py = fromTop ? yM (-peak) : yM (peak);
+            if ((fromTop && peak > 0.05f) || (! fromTop && peak > -60.0f)) { g.setColour (fromTop ? bone : c); g.fillRect (R (r.getX(), py - 0.75f * u, bw, 1.5f * u)); }
+            text (g, name, R (r.getCentreX() - 12 * u, y1, 24 * u, 12 * u), font (Face::body, 7.5f * u, 0.12f), dim);
+        };
+        bar (0, mIn, bone, false, pIn, "IN");
+        bar (1, mOut, bone, false, pOut, "OUT");
+        bar (2, mGr, onirique::look::emberPink, true, pGr, "GR");
+        // les crêtes au-dessus de chaque barre (entières au-delà de 10 dB, pour tenir dans la colonne)
+        auto num = [] (float v) { return v <= -59.0f ? juce::String ("-inf") : std::abs (v) >= 9.95f ? juce::String (juce::roundToInt (v)) : juce::String (v, 1); };
+        auto at = [&] (int k, const juce::String& t, juce::Colour c)
+        { text (g, t, R (x0 + k * (bw + gap) + bw * 0.5f - 11 * u, 3 * u, 22 * u, 12 * u), font (Face::mono, 7.5f * u), c); };
+        at (0, num (pIn), haze); at (1, num (pOut), haze); at (2, num (-pGr), onirique::look::emberPink);
+    }
+
     void timerCallback() override
     {
         auto& m = p.module (slot);
-        const int prev = (head + (int) hin.size() - 1) % (int) hin.size();
+        const int N = (int) hin.size();
+        const int prev = (head + N - 1) % N;
         const float i = onecomp::Module::take (m.meterIn, -200.0f), o = onecomp::Module::take (m.meterOut, -200.0f), gr = onecomp::Module::take (m.meterGr, -1.0f);
         // une image sans nouveau bloc audio garde la précédente (qui retombe doucement) : pas de faux trous
         hin[(size_t) head] = i > -199.0f ? std::max (i, hin[(size_t) prev] - 2.0f) : hin[(size_t) prev] - 1.0f;
         hout[(size_t) head] = o > -199.0f ? std::max (o, hout[(size_t) prev] - 2.0f) : hout[(size_t) prev] - 1.0f;
         hgr[(size_t) head] = gr >= 0.0f ? std::max (gr, hgr[(size_t) prev] - 0.6f) : std::max (0.0f, hgr[(size_t) prev] - 0.3f);
-        head = (head + 1) % (int) hin.size();
+        head = (head + 1) % N;
+        // les vu-mètres : la chaîne (IN, OUT) et la réduction du module choisi ; crêtes tenues 1,5 s
+        mIn = std::max (p.meterIn.load(), mIn - 1.2f);
+        mOut = std::max (p.meterOut.load(), mOut - 1.2f);
+        mGr = std::max (hgr[(size_t) prev], mGr - 0.5f);
+        auto holdPeak = [] (float v, float& pk, int& age, bool up) { if (up ? v >= pk : v <= pk) { pk = v; age = 0; } else if (++age > 90) pk += up ? -0.4f : 0.2f; };
+        holdPeak (mIn, pIn, aIn, true); holdPeak (mOut, pOut, aOut, true); holdPeak (mGr, pGr, aGr, true);
         repaint();
     }
     OneCompProcessor& p;
-    int slot = 0, head = 0;
-    float u = 1.0f;
-    bool thrHover = false, thrDrag = false;
-    std::array<float, 360> hin {}, hout {}, hgr {};
+    int slot = 0, head = 0, rangeDb = 36, aIn = 0, aOut = 0, aGr = 0;
+    float u = 1.0f, mIn = -60.0f, mOut = -60.0f, mGr = 0.0f, pIn = -60.0f, pOut = -60.0f, pGr = 0.0f;
+    bool thrHover = false, thrDrag = false, fromKnee = false, kneeOpen = true;
+    std::array<float, 480> hin {}, hout {}, hgr {};
 };
-
 //==============================================================================
 /** Le SÉLECTEUR DE STYLE : les cinq familles en colonnes ; survoler un style dit ce qu'il fait ; cliquer le choisit
     (le module prend les réglages d'origine du style). */
@@ -569,7 +687,7 @@ public:
             g.fillEllipse (R (d, d).withCentre (np));
             text (g, juce::String (i + 1), R (d, d).withCentre (np), font (Face::mono, 8.5f * u), on ? bone : ink);
         }
-        text (g, fr ("EQ DE DÉTECTION  ·  le compresseur écoute cette courbe, le son n'est pas filtré"), R (r.getX(), r.getY(), r.getWidth(), 14 * u),
+        text (g, fr ("EQ DE DÉTECTION  ·  ce que le compresseur écoute (le son n'est pas filtré)  ·  double-clic : une bande"), R (r.getX(), r.getY(), r.getWidth(), 14 * u),
               font (Face::body, 9.5f * u, 0.1f), haze, juce::Justification::centredLeft);
     }
 

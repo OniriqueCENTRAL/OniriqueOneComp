@@ -42,7 +42,7 @@ inline juce::NormalisableRange<float> logRange (float lo, float hi, float centre
 
 inline juce::String msText (float v)
 {
-    if (v < 1.0f) return juce::String (juce::roundToInt (v * 1000.0f)) + " us";
+    if (v < 1.0f) return juce::String (v, 3) + " ms";   // près du minimum : toujours en ms (0.144 ms), jamais en µs
     if (v < 10.0f) return juce::String (v, 2) + " ms";
     if (v < 1000.0f) return juce::String (v, 1) + " ms";
     return juce::String (v / 1000.0f, 2) + " s";

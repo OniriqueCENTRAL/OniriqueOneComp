@@ -1516,6 +1516,8 @@ private:
     void panelsChanged()
     {
         sheet.setVisible (browser.isVisible() || menu.isVisible());
+        // ouverte, la feuille passe devant tout ce que la façade a ajouté depuis (panneaux refaits, vues) : jamais dessous
+        if (sheet.isVisible()) sheet.toFront (true);
         sheet.repaint();
         refresh();
     }

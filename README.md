@@ -1,8 +1,7 @@
-# ONIRIQUE F76 (JUCE 8 / VST3, AU)
+# ONIRIQUE ONECOMP (en développement)
 
-le compresseur FET de VOCALBOX (BLACK / BLUE) : INPUT, OUTPUT, ATTACK, RELEASE, RATIO 4 / 8 / 12 / 20 / ALL, METER GR / +8 / +4 / OFF, sur une façade à lui dans la DA ONIRIQUE, avec son VU.
-En bas : OVERSAMPLING (OFF / 2x / 4x / 8x, latence déclarée), MIX (son direct en phase), réduction de gain.
+La plateforme de compression d'ONIRIQUE : les moteurs de F76 et L2A (repris à l'identique), de nouveaux styles, un
+panneau Character, un sidechain complet par module et une chaîne de compresseurs. Plan et audit :
+docs/PHASE1-AUDIT-ARCHITECTURE.md. Banc de nul : `NullBench [voix.wav]`.
 
-Même code pour les deux appareils : `set(SOLO_MODEL "1176")` ou `"LA2A"` dans CMakeLists.txt. Le moteur (Source/dsp/Comp1176.h,
-CompLA2A.h) est celui de VOCALBOX, sans changement. Banc : `SoloBench` (MIX 0 et BYPASS exacts, calage, compression).
-Chaque envoi sur `main` compile Mac et Windows, passe le banc et publie dans ONIRIQUE CENTRAL.
+Pas encore de publication automatique : le workflow sera posé (slug onirique-onecomp) à la sortie.
